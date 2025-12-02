@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <title>Quản Lý Sách bằng Hash Table (Chaining)</title>
+    <style>
+        /* CSS Rút Gọn */
+        body { font-family: Arial, sans-serif; margin: 20px; background-color: #f4f4f4; }
+        .container { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 0 10px rgba(0,0,0,0.1); }
+        h2 { border-bottom: 2px solid #ccc; padding-bottom: 10px; margin-top: 20px; }
+        input[type="text"], input[type="number"] { width: 100%; padding: 8px; margin: 5px 0 10px 0; display: inline-block; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box; }
+        button { background-color: #4CAF50; color: white; padding: 10px 15px; margin: 8px 0; border: none; border-radius: 4px; cursor: pointer; }
+        button:hover { background-color: #45a049; }
+        .message { margin-top: 10px; padding: 10px; border-radius: 4px; }
+        .success { background-color: #d4edda; color: #155724; border: 1px solid #c3e6cb; }
+        .error { background-color: #f8d7da; color: #721c24; border: 1px solid #f5c6cb; }
+        table { width: 100%; border-collapse: collapse; margin-top: 15px; }
+        th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
+        th { background-color: #f2f2f2; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>Ứng dụng Quản Lý Sách bằng Hash Table (Chaining)</h1>
+
+    <div id="controls">
+        <h2>📚 Thêm / Cập nhật Sách</h2>
+        <input type="text" id="add_isbn" placeholder="ISBN (Key)" required>
+        <input type="text" id="add_title" placeholder="Tên sách" required>
+        <input type="text" id="add_author" placeholder="Tác giả">
+        <input type="text" id="add_category" placeholder="Thể loại">
+        <input type="number" id="add_year" placeholder="Năm xuất bản">
+        <button onclick="insertBook()">Thêm / Cập nhật</button>
+        <div id="add_message" class="message"></div>
+
+        <hr>
+
+        <h2>🔍 Tìm kiếm & Xóa Sách</h2>
+        <input type="text" id="search_isbn" placeholder="Nhập ISBN để Tìm kiếm/Xóa" required>
+        <button onclick="searchBook()">Tìm kiếm</button>
+        <button onclick="deleteBook()" style="background-color: #f44336;">Xóa</button>
+        <div id="search_message" class="message"></div>
+
+        
+        <div id="search_result_display" style="margin-top: 10px; padding: 10px; border: 1px dashed #ccc; display: none;">
+    <h4>Kết quả Tìm kiếm:</h4>
+    <table id="search_result_table">
+        <thead>
+            <tr>
+                <th>ISBN</th>
+                <th>Tên sách</th>
+                <th>Tác giả</th>
+                <th>Thể loại</th>
+                <th>Năm XB</th>
+            </tr>
+        </thead>
+        <tbody>
+        </tbody>
+    </table>
+</div>
+
+
+    </div>
+
+    <h2>📊 Dữ Liệu Sách Hiện Tại</h2>
+    <p>Hiển thị các index (bucket) đang chứa dữ liệu (minh họa Chaining):</p>
+    <div id="bucket_info_display"></div>
+
+    <h2>📖 Danh Sách Sách</h2>
+    <table id="book_table">
+        <thead>
+            <tr>
+                <th>ISBN</th>
+                <th>Tên sách</th>
+                <th>Tác giả</th>
+                <th>Thể loại</th>
+                <th>Năm XB</th>
+            </tr>
+        </thead>
+        <tbody>
+            </tbody>
+    </table>
+
+</div>
+
+<script>
+    // Hàm chung để hiển thị thông báo
+    function displayMessage(elementId, message, isSuccess) {
+        const element = document.getElementById(elementId);
+        element.textContent = message;
+        element.className = 'message ' + (isSuccess ? 'success' : 'error');
+        if (message) {
+            element.style.display = 'block';
+        } else {
+             element.style.display = 'none';
+        }
+    }
+
+    // Hàm gọi API Thêm/Cập nhật sách
+    async function insertBook() {
+        const data = {
+            isbn: document.getElementById('add_isbn').value,
+            title: document.getElementById('add_title').value,
+            author: document.getElementById('add_author').value,
+            category: document.getElementById('add_category').value,
+            year: document.getElementById('add_year').value
+        };
+
+        if (!data.isbn || !data.title) {
+            displayMessage('add_message', 'Vui lòng nhập ISBN và Tên sách.', false);
+            return;
+        }
+
+        const response = await fetch('/api/insert', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(data)
+        });
+        const result = await response.json();
+
+        displayMessage('add_message', result.message, result.success);
+        loadData(); // Tải lại bảng sau khi thêm/cập nhật
+    }
+
+    // Hàm gọi API Tìm kiếm sách
+    async function searchBook() {
+    const isbn = document.getElementById('search_isbn').value;
+    const resultDisplay = document.getElementById('search_result_display');
+    const resultTableBody = document
+        .getElementById('search_result_table')
+        .getElementsByTagName('tbody')[0];
+
+    if (!isbn) {
+        displayMessage('search_message', 'Vui lòng nhập ISBN để tìm kiếm.', false);
+        resultDisplay.style.display = 'none';
+        return;
+    }
+
+    const response = await fetch(`/api/search/${isbn}`);
+    const result = await response.json();
+
+    if (result.success) {
+        displayMessage('search_message', 'Tìm kiếm thành công!', true);
+
+        // Xóa kết quả cũ
+        resultTableBody.innerHTML = '';
+
+        const book = result.book;
+        const row = resultTableBody.insertRow();
+        row.insertCell().textContent = book.isbn;
+        row.insertCell().textContent = book.title;
+        row.insertCell().textContent = book.author;
+        row.insertCell().textContent = book.category;
+        row.insertCell().textContent = book.year;
+
+        resultDisplay.style.display = 'block';
+    } else {
+        displayMessage('search_message', result.message, false);
+        resultDisplay.style.display = 'none';
+    }
+}
+
+
+    // Hàm gọi API Xóa sách
+    async function deleteBook() {
+        const isbn = document.getElementById('search_isbn').value;
+        if (!isbn) {
+            displayMessage('search_message', 'Vui lòng nhập ISBN để xóa.', false);
+            return;
+        }
+
+        const response = await fetch(`/api/delete/${isbn}`, {
+            method: 'DELETE'
+        });
+        const result = await response.json();
+
+        displayMessage('search_message', result.message, result.success);
+        loadData(); // Tải lại bảng sau khi xóa
+    }
+
+    // Hàm tải và hiển thị dữ liệu bảng băm
+    async function loadData() {
+        const response = await fetch('/api/data');
+        const data = await response.json();
+        const tbody = document.getElementById('book_table').getElementsByTagName('tbody')[0];
+        const bucketInfoDiv = document.getElementById('bucket_info_display');
+
+        tbody.innerHTML = ''; // Xóa dữ liệu cũ
+        bucketInfoDiv.innerHTML = ''; // Xóa thông tin bucket cũ
+
+        // Hiển thị danh sách sách
+        data.books.forEach(book => {
+            const row = tbody.insertRow();
+            row.insertCell().textContent = book.isbn;
+            row.insertCell().textContent = book.title;
+            row.insertCell().textContent = book.author;
+            row.insertCell().textContent = book.category;
+            row.insertCell().textContent = book.year;
+        });
+
+        // Hiển thị thông tin bucket (Minh họa Chaining)
+        let infoHtml = '';
+        for (const index in data.bucket_info) {
+            const bucket = data.bucket_info[index];
+            const titles = bucket.map(b => b.title).join(', ');
+            infoHtml += `<strong>Index ${index} (${bucket.length} sách):</strong> ${titles}<br>`;
+        }
+        if (!infoHtml) {
+            infoHtml = '<p>Bảng băm hiện đang trống (size = ' + data.hash_table_size + ').</p>';
+        }
+        bucketInfoDiv.innerHTML = infoHtml;
+    }
+
+    // Tải dữ liệu khi trang được load
+    window.onload = loadData;
+</script>
+</body>
+</html>
